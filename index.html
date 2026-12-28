@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Pouch — Daily Pill & Supplement Tracker</title>
+  <meta name="description" content="A tactile, offline-first daily medication and supplement pouch tracker PWA with interactive 3D pills, dose breakdowns, and smart snoozing." />
+  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Pouch" />
+
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/favicon-64.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- ==================== VIEW 1: POUCH VIEW ==================== -->
+    <main id="view-pouch" class="view view-pouch is-active" aria-label="Daily pill pouch">
+      <div class="pouch-stage">
+        <div id="pouch-frame" class="pouch-frame">
+          <!-- Back layer: real heat-sealed translucent cellophane texture -->
+          <img
+            src="assets/pouch-back.webp"
+            alt=""
+            class="pouch-back-img"
+            draggable="false"
+            aria-hidden="true"
+          />
+
+          <!-- Top Header sitting cleanly inside the upper pouch -->
+          <header class="pouch-header">
+            <h1 id="pouch-day-title" class="day-title">Today</h1>
+            <button id="pouch-status-pill" class="status-pill" type="button" title="View daily schedule">
+              6 left today
+            </button>
+          </header>
+
+          <!-- Empty / next-day hint -->
+          <div id="pouch-empty-state" class="pouch-empty-state" hidden>
+            <p class="empty-headline">All done</p>
+            <button id="btn-preview-tomorrow" class="ghost-action-btn" type="button">
+              Preview tomorrow →
+            </button>
+          </div>
+
+          <!-- Live 60fps 3D Physics Canvas -->
+          <canvas id="pouch-canvas" class="pouch-canvas" aria-label="Interactive daily pills"></canvas>
+
+          <!-- Front specular crinkle sheen overlay so pills look sealed inside! -->
+          <img
+            src="assets/pouch-sheen.webp"
+            alt=""
+            class="pouch-sheen-img"
+            draggable="false"
+            aria-hidden="true"
+          />
+
+          <!-- Subtle bottom funnel highlight indicator -->
+          <div class="pouch-funnel-hint" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Control Bar -->
+      <footer class="bottom-bar">
+        <button
+          id="btn-ring-list"
+          class="circle-btn ring-btn"
+          type="button"
+          aria-label="Open daily schedule"
+        >
+          <svg id="pouch-ring-svg" class="ring-svg" viewBox="0 0 56 56" aria-hidden="true"></svg>
+          <span class="ring-inner">
+            <svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </span>
+          <span id="ring-badge" class="ring-plus-badge" aria-hidden="true">+1</span>
+        </button>
+
+        <button id="btn-next-dose-info" class="dose-caption" type="button" aria-label="Inspect next dose">
+          <span id="next-dose-name" class="dose-name">Vitamin D</span>
+          <span id="next-dose-meta" class="dose-meta">Now, with breakfast</span>
+        </button>
+
+        <button
+          id="btn-right-action"
+          class="circle-btn"
+          type="button"
+          aria-label="Snooze or skip dose"
+        >
+          <svg id="icon-clock" class="icon-std" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15.5 14"></polyline>
+          </svg>
+          <svg id="icon-undo" class="icon-std" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
+            <path d="M9 14 4 9l5-5"></path>
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path>
+          </svg>
+        </button>
+      </footer>
+
+      <!-- Floating Frosted-Glass Snooze / Skip Popover -->
+      <div id="snooze-backdrop" class="snooze-backdrop" hidden></div>
+      <div id="snooze-popover" class="snooze-popover" role="menu" aria-label="Reschedule dose" hidden>
+        <button class="snooze-option is-skip" data-snooze="skip" type="button" role="menuitem">
+          <span class="snooze-label">Skip today</span>
+        </button>
+        <div class="snooze-divider"></div>
+        <button class="snooze-option" data-snooze="240" type="button" role="menuitem">
+          <span class="snooze-label">4 hours later</span>
+          <span id="snooze-time-240" class="snooze-time">20:00</span>
+        </button>
+        <button class="snooze-option" data-snooze="60" type="button" role="menuitem">
+          <span class="snooze-label">1 hour later</span>
+          <span id="snooze-time-60" class="snooze-time">17:00</span>
+        </button>
+        <button class="snooze-option" data-snooze="30" type="button" role="menuitem">
+          <span class="snooze-label">30 minutes later</span>
+          <span id="snooze-time-30" class="snooze-time">16:30</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- ==================== VIEW 2: PILL DETAIL & BEADS VIEW ==================== -->
+    <section id="view-detail" class="view view-detail" aria-label="Supplement details" hidden>
+      <div class="detail-top">
+        <div id="detail-pill-hero" class="detail-pill-hero">
+          <canvas id="detail-pill-canvas" width="280" height="190" aria-hidden="true"></canvas>
+        </div>
+        <h2 id="detail-title" class="detail-title">Vitamin D</h2>
+        <p id="detail-subtitle" class="detail-subtitle">For strong bones and muscles</p>
+      </div>
+
+      <!-- 3 Vertical Translucent Blister Tubes with Cascading Micro-Beads -->
+      <div id="detail-tubes-stage" class="detail-tubes-stage">
+        <div class="tubes-row">
+          <div class="tube-card" data-tube-idx="0">
+            <img src="assets/tube-back.webp" alt="" class="tube-bg" draggable="false" aria-hidden="true" />
+            <img src="assets/tube-sheen.webp" alt="" class="tube-sheen" draggable="false" aria-hidden="true" />
+          </div>
+          <div class="tube-card" data-tube-idx="1">
+            <img src="assets/tube-back.webp" alt="" class="tube-bg" draggable="false" aria-hidden="true" />
+            <img src="assets/tube-sheen.webp" alt="" class="tube-sheen" draggable="false" aria-hidden="true" />
+          </div>
+          <div class="tube-card" data-tube-idx="2">
+            <img src="assets/tube-back.webp" alt="" class="tube-bg" draggable="false" aria-hidden="true" />
+            <span id="tube-ref-label" class="tube-ref-label">A day's need</span>
+            <span class="tube-ref-line" aria-hidden="true"></span>
+            <img src="assets/tube-sheen.webp" alt="" class="tube-sheen" draggable="false" aria-hidden="true" />
+          </div>
+        </div>
+        <canvas id="beads-canvas" class="beads-canvas" aria-hidden="true"></canvas>
+      </div>
+
+      <!-- Breakdown Table -->
+      <ul id="detail-nutrients" class="nutrient-list"></ul>
+
+      <!-- Bottom Action Row -->
+      <div class="detail-bottom">
+        <span id="detail-schedule-note" class="detail-schedule-note">Now, with breakfast</span>
+        <div class="bottom-bar detail-bar">
+          <button
+            id="btn-detail-ring"
+            class="circle-btn ring-btn"
+            type="button"
+            aria-label="Open daily schedule"
+          >
+            <svg id="detail-ring-svg" class="ring-svg" viewBox="0 0 56 56" aria-hidden="true"></svg>
+            <span class="ring-inner">
+              <svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+          </button>
+
+          <button id="btn-take-now" class="take-now-btn" type="button">
+            Take now
+          </button>
+
+          <button id="btn-detail-close" class="circle-btn" type="button" aria-label="Close details">
+            <svg class="icon-std" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: DAILY CHECKLIST & WEEK VIEW ==================== -->
+    <section id="view-list" class="view view-list" aria-label="Daily schedule and checklist" hidden>
+      <header class="list-header">
+        <div class="list-header-left">
+          <button id="btn-list-back" class="list-back-title" type="button" title="Return to pouch view">
+            <span id="list-day-title" class="day-title">Today</span>
+          </button>
+        </div>
+        <div class="list-header-actions">
+          <button id="btn-open-settings" class="icon-pill-btn" type="button" aria-label="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+          <button id="btn-open-add" class="icon-pill-btn" type="button" aria-label="Add supplement">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 7-Day Segmented Progress Ring Strip -->
+      <nav id="week-strip" class="week-strip" aria-label="Week progress"></nav>
+
+      <!-- Daily Medication List -->
+      <ul id="checklist-rows" class="checklist-rows"></ul>
+
+      <!-- Bottom Return-to-Pouch Control -->
+      <div class="list-footer">
+        <button id="btn-show-pouch" class="show-pouch-btn" type="button">
+          Back to pouch
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== MODAL: ADD / EDIT SUPPLEMENT ==================== -->
+    <div id="modal-med" class="sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-med-title" hidden>
+      <div class="sheet-card">
+        <div class="sheet-grab" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h3 id="modal-med-title" class="sheet-title">Add supplement</h3>
+          <button id="btn-close-med-modal" class="sheet-close" type="button" aria-label="Close">×</button>
+        </div>
+
+        <form id="med-form" class="med-form">
+          <div class="med-preview-bar">
+            <canvas id="med-preview-canvas" width="120" height="80" aria-hidden="true"></canvas>
+          </div>
+
+          <label class="field">
+            <span>Name</span>
+            <input id="input-med-name" type="text" required maxlength="32" placeholder="e.g. Vitamin C" />
+          </label>
+
+          <label class="field">
+            <span>Short benefit</span>
+            <input id="input-med-subtitle" type="text" maxlength="54" placeholder="e.g. Daily immune support" />
+          </label>
+
+          <div class="field-row">
+            <label class="field">
+              <span>Time</span>
+              <input id="input-med-time" type="time" required value="09:00" />
+            </label>
+            <label class="field">
+              <span>With</span>
+              <input id="input-med-context" type="text" maxlength="28" placeholder="with breakfast" />
+            </label>
+          </div>
+
+          <div class="field">
+            <span>Shape</span>
+            <div id="shape-picker" class="chip-row"></div>
+          </div>
+
+          <div class="field">
+            <span>Color</span>
+            <div id="color-picker" class="swatch-row"></div>
+          </div>
+
+          <div class="field">
+            <span>Active ingredients (3 blister tubes)</span>
+            <div class="nutrients-edit">
+              <div class="nutrient-edit-row">
+                <span class="dot dot-red"></span>
+                <input id="nut-0-name" type="text" placeholder="Ingredient 1" />
+                <input id="nut-0-amt" type="text" placeholder="25 mg" />
+                <input id="nut-0-pct" type="number" min="0" max="500" placeholder="100" />
+              </div>
+              <div class="nutrient-edit-row">
+                <span class="dot dot-yellow"></span>
+                <input id="nut-1-name" type="text" placeholder="Ingredient 2" />
+                <input id="nut-1-amt" type="text" placeholder="10 mg" />
+                <input id="nut-1-pct" type="number" min="0" max="500" placeholder="50" />
+              </div>
+              <div class="nutrient-edit-row">
+                <span class="dot dot-blue"></span>
+                <input id="nut-2-name" type="text" placeholder="Ingredient 3" />
+                <input id="nut-2-amt" type="text" placeholder="5 mg" />
+                <input id="nut-2-pct" type="number" min="0" max="500" placeholder="25" />
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet-actions">
+            <button id="btn-delete-med" class="danger-btn" type="button" hidden>Delete</button>
+            <button class="primary-btn" type="submit">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: SETTINGS ==================== -->
+    <div id="modal-settings" class="sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title" hidden>
+      <div class="sheet-card">
+        <div class="sheet-grab" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h3 id="modal-settings-title" class="sheet-title">Preferences</h3>
+          <button id="btn-close-settings-modal" class="sheet-close" type="button" aria-label="Close">×</button>
+        </div>
+
+        <div class="settings-list">
+          <label class="setting-row">
+            <div>
+              <div class="setting-name">Tactile sounds</div>
+              <div class="setting-desc">Soft pop and micro-bead audio cues</div>
+            </div>
+            <input id="toggle-sound" type="checkbox" class="ios-switch" checked />
+          </label>
+
+          <label class="setting-row">
+            <div>
+              <div class="setting-name">Dose reminders</div>
+              <div class="setting-desc">Browser notifications when pills are due</div>
+            </div>
+            <input id="toggle-notifs" type="checkbox" class="ios-switch" />
+          </label>
+
+          <button id="btn-enable-tilt" class="setting-action-row" type="button">
+            <div>
+              <div class="setting-name">Enable phone tilt physics</div>
+              <div class="setting-desc">Let pills slide as you tilt your device</div>
+            </div>
+            <span class="setting-arrow">→</span>
+          </button>
+
+          <button id="btn-install-pwa" class="setting-action-row" type="button" hidden>
+            <div>
+              <div class="setting-name">Install Pouch app</div>
+              <div class="setting-desc">Add to your Home Screen for offline access</div>
+            </div>
+            <span class="setting-arrow">↓</span>
+          </button>
+
+          <button id="btn-reset-today" class="setting-action-row" type="button">
+            <div>
+              <div class="setting-name">Refill today's pouch</div>
+              <div class="setting-desc">Reset today's taken doses to try again</div>
+            </div>
+            <span class="setting-arrow">↺</span>
+          </button>
+
+          <button id="btn-reset-defaults" class="setting-action-row is-danger" type="button">
+            <div>
+              <div class="setting-name">Restore default supplements</div>
+              <div class="setting-desc">Resets list and weekly history</div>
+            </div>
+            <span class="setting-arrow">!</span>
+          </button>
+        </div>
+
+        <p id="settings-toast" class="settings-toast" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <!-- Subtle transient toast -->
+    <div id="app-toast" class="app-toast" aria-live="polite" hidden></div>
+  </div>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
